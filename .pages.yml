@@ -1,6 +1,21 @@
 media:
-  input: assets/img/posts
-  output: /assets/img/posts
+  - name: images
+    label: 이미지
+    input: assets/img/posts
+    output: /assets/img/posts
+    extensions: [jpg, jpeg, png, gif, webp, svg]
+
+  - name: html
+    label: HTML 자료
+    input: assets/html
+    output: /assets/html
+    extensions: [html, css, js]
+
+  - name: documents
+    label: 첨부파일
+    input: assets/files
+    output: /assets/files
+    extensions: [pdf, zip]
 
 content:
   - name: posts
