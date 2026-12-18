@@ -1,0 +1,63 @@
+media:
+  input: assets/img/posts
+  output: /assets/img/posts
+
+content:
+  - name: posts
+    label: 게시글
+    type: collection
+    path: _posts
+    filename: '{year}-{month}-{day}-{primary}.md'
+
+    fields:
+      - name: title
+        label: 제목
+        type: string
+        required: true
+
+      - name: categories
+        label: 카테고리
+        type: string
+        list: true
+
+      - name: tags
+        label: 태그
+        type: string
+        list: true
+
+      - name: description
+        label: 글 요약
+        type: text
+
+      - name: pin
+        label: 상단 고정
+        type: boolean
+        default: false
+
+      - name: math
+        label: 수식 사용
+        type: boolean
+        default: false
+
+      - name: mermaid
+        label: 다이어그램 사용
+        type: boolean
+        default: false
+
+      - name: toc
+        label: 목차 표시
+        type: boolean
+        default: true
+
+      - name: published
+        label: 공개 여부
+        type: boolean
+        default: true
+
+      - name: body
+        label: 본문
+        type: rich-text
+        options:
+          preserve:
+            - { start: '{{', end: '}}' }
+            - { start: '{%', end: '%}' }
