@@ -158,7 +158,8 @@ def render(blocks, page_id):
             out.append(f"<p>{text}</p>" + nested if text or nested else "")
         elif kind in ("heading_1", "heading_2", "heading_3"):
             n = int(kind[-1]) + 1
-            out.append(f"<h{n}>{text}</h{n}>" + nested)
+            heading_id = "notion-" + b["id"].replace("-", "")
+            out.append(f'<h{n} id="{heading_id}">{text}</h{n}>' + nested)
         elif kind == "equation":
             out.append("\n$$\n" + v["expression"] + "\n$$\n")
         elif kind == "code":
