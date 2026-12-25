@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MST에서 반복되는 경로 탐색</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8fc;color:#172844;font-family:system-ui,sans-serif;display:grid;min-height:100svh;place-items:center}
+main{width:min(820px,96vw);padding:clamp(8px,3vw,28px);background:white;border:1px solid #e1e6ef;border-radius:20px;box-shadow:0 8px 36px #14294d08}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(3px,1vw,9px)}
+button{cursor:pointer;border:1px solid #dbe1ec;border-radius:10px;background:white;color:inherit;padding:13px 1px;font:650 clamp(11px,2.65vw,16px) system-ui,sans-serif;word-break:keep-all}
+button:hover{border-color:#434cc3}
+button[aria-pressed=true]{background:#434cc3;border-color:#434cc3;color:white}
+svg{display:block;width:100%;max-height:72svh;margin-top:12px}
+text{text-anchor:middle;dominant-baseline:central;font-weight:700}
+button:focus-visible{outline:3px solid #a5acf5;outline-offset:2px}
+</style>
+<main>
+<nav aria-label="탐색 과정"><button>최초 MST</button><button>A - F</button><button>B - G</button><button>중복 구간</button></nav>
+<svg viewBox="0 0 480 260" role="img" id="graph"></svg>
+</main>
+<script>
+const buttons=[...document.querySelectorAll('button')],graph=document.querySelector('#graph');
+const points={A:[42,42],B:[42,218],C:[138,130],D:[240,130],E:[342,130],F:[438,42],G:[438,218]};
+const weights={AC:3,BC:6,CD:8,DE:5,EF:4,EG:2,AF:10,BG:9};
+const paths=['','ACDEF','BCDEG','CDE'];
+const green='#087e70',purple='#5148cf',red='#cf425b',gray='#afbbce';
+function show(i){
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ let lines='',labels='',path=paths[i],values=[];
+ for(const [edge,w] of Object.entries(weights)){
+  const [x,y]=points[edge[0]],[u,v]=points[edge[1]];
+  const extra=edge==='AF'||edge==='BG',first=paths[1].includes(edge),second=paths[2].includes(edge);
+  const color=extra?gray:!i?green:i>=2&&first&&second?red:i!==2&&first?green:i!==1&&second?purple:gray;
+  if(path.includes(edge))values.push(w);
+  lines+='<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+color+'" stroke-width="'+(color===gray?2.5:6)+'" '+(extra?'stroke-dasharray="7 6"':'')+'/>';
+  labels+='<g transform="translate('+(x+u)/2+' '+(y+v)/2+')"><circle r="15" fill="white" stroke="'+color+'" stroke-width="2"/><text font-size="16" fill="'+(color===gray?'#647591':color)+'">'+w+'</text></g>';
+ }
+ for(const [name,[x,y]] of Object.entries(points)){
+  labels+='<circle cx="'+x+'" cy="'+y+'" r="22" fill="#1c2c4a"/><text x="'+x+'" y="'+y+'" fill="white" font-size="19">'+name+'</text>';
+ }
+ graph.innerHTML=lines+labels;
+ const title={},note={};
+ title.textContent=['최초 MST','A - C - D - E - F','B - C - D - E - G','두 경로 모두 C - D - E를 탐색합니다.'][i];
+ const [a,b]=[...new Set(values)].sort((x,y)=>y-x);
+ note.textContent=i===0?'점선 AF와 BG는 MST에 포함되지 않은 간선입니다.':i===3?'가중치 8과 5를 두 번씩 확인합니다.':(i===2?'빨간 구간을 다시 탐색합니다.  ':'')+'최댓값 '+a+' · 두 번째 최댓값 '+b;
+ graph.setAttribute('aria-label',title.textContent+' '+note.textContent);
+}
+buttons.forEach((b,i)=>b.onclick=()=>show(i));
+show(3);
+</script></html>
