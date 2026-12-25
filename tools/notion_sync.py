@@ -291,6 +291,26 @@ def published(folder, categories=()):
             # Unmarked pages may be category folders; only explicitly marked descendants publish.
             yield from published(ident, categories + (name,))
 
+def extract_tags(blocks):
+    """Read an optional Tags: or 태그: line before the article's body."""
+    for index, block in enumerate(blocks):
+        if block["type"] != "paragraph" or block.get("has_children"):
+            break
+        line = plain(block["paragraph"].get("rich_text", [])).strip()
+        if not line:
+            continue
+        match = re.fullmatch(r"(?:tags?|태그)\s*[:：]\s*(.*)", line, re.IGNORECASE)
+        if not match:
+            break
+        tags, seen = [], set()
+        for value in re.split(r"[,，]", match.group(1)):
+            tag = value.strip().lstrip("#").strip()
+            if tag and tag.casefold() not in seen:
+                tags.append(tag)
+                seen.add(tag.casefold())
+        return tags, blocks[:index] + blocks[index + 1:]
+    return [], blocks
+
 def main():
     if not TOKEN:
         raise SystemExit("NOTION_TOKEN is missing")
@@ -300,11 +320,13 @@ def main():
         page_id = ident.replace("-", "")
         page = api("pages/" + ident)
         date = datetime.fromisoformat(page["created_time"].replace("Z", "+00:00")).astimezone(KST)
-        body = render(children(ident), page_id)
+        tags, blocks = extract_tags(children(ident))
+        body = render(blocks, page_id)
         if 'class="notion-html-embed"' in body:
             body = PARENT_RESIZER + "\n\n" + body
         metadata = {
             "title": title, "date": date.isoformat(), "categories": list(categories),
+            "tags": tags,
             "math": True, "render_with_liquid": False,
             "permalink": f"/posts/notion-{page_id}/",
         }
