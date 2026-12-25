@@ -101,6 +101,78 @@ def download(url, max_bytes=20*1024*1024):
         raise RuntimeError("Notion attachment exceeds 20 MB")
     return data, mime
 
+# Keep the iframe sandboxed while adapting to its natural content height.
+EMBED_RESIZER = """<style>
+html{overflow:hidden!important}
+body{min-height:0!important;height:auto!important;overflow:visible!important}
+body > main > svg[viewBox]{max-height:none!important;height:auto!important}
+</style>
+<script>
+(() => {
+  const body = document.body;
+  if (!body) return;
+  let queued = false, last = -1;
+  function measure() {
+    queued = false;
+    const rect = body.getBoundingClientRect();
+    const style = getComputedStyle(body);
+    const margin = parseFloat(style.marginBottom) || 0;
+    const height = Math.ceil(Math.max(rect.bottom + scrollY + margin,
+      rect.top + scrollY + body.scrollHeight + margin)) + 4;
+    if (height > 4 && height !== last) {
+      last = height;
+      parent.postMessage({type: "notion-embed-height", height}, "*");
+    }
+  }
+  function schedule() {
+    if (!queued) { queued = true; requestAnimationFrame(measure); }
+  }
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(schedule);
+    observer.observe(body);
+    for (const child of body.children) {
+      if (!["SCRIPT", "STYLE", "LINK"].includes(child.tagName)) observer.observe(child);
+    }
+  }
+  if (typeof MutationObserver !== "undefined") {
+    new MutationObserver(schedule).observe(body, {
+      subtree: true, childList: true, characterData: true, attributes: true
+    });
+  }
+  addEventListener("resize", schedule);
+  addEventListener("load", schedule);
+  if (document.fonts) document.fonts.ready.then(schedule);
+  schedule();
+})();
+</script>"""
+
+PARENT_RESIZER = """<script>
+(() => {
+  addEventListener("message", event => {
+    const data = event.data;
+    if (event.origin !== "null" || !data || data.type !== "notion-embed-height") return;
+    const height = data.height;
+    if (!Number.isFinite(height) || height < 1 || height > 100000) return;
+    for (const frame of document.querySelectorAll("iframe.notion-html-embed")) {
+      if (frame.contentWindow === event.source) {
+        const nextHeight = Math.ceil(height);
+        if (Math.abs(frame.getBoundingClientRect().height - nextHeight) > 1) {
+          frame.style.height = nextHeight + "px";
+        }
+        break;
+      }
+    }
+  });
+})();
+</script>"""
+
+def adaptive_embed(source):
+    # Insert before the closing body when present, otherwise append to the document.
+    match = re.search(r"</body\s*>", source, re.IGNORECASE)
+    if match:
+        return source[:match.start()] + EMBED_RESIZER + source[match.start():]
+    return source + "\n" + EMBED_RESIZER
+
 def media(block, page_id):
     kind = block["type"]
     v = block[kind]
@@ -111,8 +183,8 @@ def media(block, page_id):
         data, _ = download(url)
         # srcdoc is isolated from the site origin; no allow-same-origin.
         embedded = data.decode("utf-8-sig", errors="replace")
-        srcdoc = esc(embedded)
-        return f'<iframe title="Interactive illustration" sandbox="allow-scripts" srcdoc="{srcdoc}" style="width:100%;height:480px;border:0" loading="lazy"></iframe>'
+        srcdoc = esc(adaptive_embed(embedded))
+        return f'<iframe class="notion-html-embed" title="Interactive illustration" sandbox="allow-scripts" srcdoc="{srcdoc}" style="display:block;width:100%;height:480px;border:0" loading="lazy"></iframe>'
     if kind == "image" and v.get("type") == "file":
         data, mime = download(url)
         ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif",
@@ -229,6 +301,8 @@ def main():
         page = api("pages/" + ident)
         date = datetime.fromisoformat(page["created_time"].replace("Z", "+00:00")).astimezone(KST)
         body = render(children(ident), page_id)
+        if 'class="notion-html-embed"' in body:
+            body = PARENT_RESIZER + "\n\n" + body
         metadata = {
             "title": title, "date": date.isoformat(), "categories": list(categories),
             "math": True, "render_with_liquid": False,
