@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>희소 배열을 이용한 LCA 탐색</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8fc;color:#172844;font-family:system-ui,sans-serif;display:grid;min-height:100svh;place-items:center}
+main{width:min(760px,96vw);padding:clamp(8px,3vw,28px);background:white;border:1px solid #e1e6ef;border-radius:20px;box-shadow:0 8px 36px #14294d08}
+nav{display:grid;grid-template-columns:repeat(7,1fr);gap:clamp(3px,1vw,9px)}
+button{cursor:pointer;border:1px solid #dbe1ec;border-radius:10px;background:white;color:inherit;padding:13px 1px;font:650 clamp(11px,2.65vw,16px) system-ui,sans-serif;word-break:keep-all}
+button:hover{border-color:#434cc3}
+button[aria-pressed=true]{background:#434cc3;border-color:#434cc3;color:white}
+svg{display:block;width:100%;max-height:78svh;margin-top:12px}
+text{text-anchor:middle;dominant-baseline:central;font-weight:700}
+button:focus-visible{outline:3px solid #a5acf5;outline-offset:2px}
+
+@media(max-width:610px){nav{grid-template-columns:repeat(12,1fr)}button{grid-column:span 4;padding:10px 1px;font-size:12px}button:nth-child(n+4){grid-column:span 3}}
+output{display:block;text-align:center;font-weight:650;font-size:clamp(12px,2.6vw,16px);margin:8px 0;color:#34476a}
+@media(prefers-reduced-motion:no-preference){.draw{stroke-dasharray:1;animation:trace .42s ease-out}@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}}
+</style>
+<main>
+<nav aria-label="단계 선택"><button>초기 상태</button><button>깊이 맞추기</button><button>2³ 비교</button><button>2² 비교</button><button>2¹ 비교</button><button>2⁰ 비교</button><button>LCA</button></nav>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 730" role="img" id="graph"></svg>
+<output aria-live="polite"></output>
+</main>
+<script>
+const buttons=[...document.querySelectorAll('button')],svg=document.querySelector('svg'),statusLine=document.querySelector('output');
+const green='#087e70',purple='#5148cf',navy='#1c2c4a',red='#cf4059',gray='#bac7da',gold='#b15b04';
+function text(x,y,s,c=navy,size=17){return `<text x="${x}" y="${y}" fill="${c}" font-size="${size}">${s}</text>`}
+function circle(x,y,r,c,b='none',w=2){return `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${b}" stroke-width="${w}"/>`}
+function line([x,y],[a,b],c,w,attr=''){return `<line x1="${x}" y1="${y}" x2="${a}" y2="${b}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${attr}/>`}
+function display(i,art,caption){
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ svg.innerHTML=art;svg.setAttribute('aria-label',caption);statusLine.textContent=caption;
+}
+
+const upper='RABCDEFGHu',lower='RAIJKLMNv';
+const pts={R:[310,40],A:[310,112]};
+const branches=[['B','O',100],['E','P',268],['J','Q',532],['M','S',336]];
+for(const [row,xs] of [[upper,[205,194,176,188,162,146,164,165]],[lower,[415,433,424,407,418,459,454]]]){
+ xs.forEach((x,j)=>pts[row[j+2]]=[x,184+j*72]);
+}
+for(const [p,n,x] of branches)pts[n]=[x,pts[p][1]+72];
+function draw(i,search){
+ let art='',nodes='',caption='',marks={},tags={},rings={};
+ function trace(row,from,to,color,width=6,animate=false){
+  for(let j=from;j>to;j--)art+=line(pts[row[j]],pts[row[j-1]],color,width,animate?'class="draw" pathLength="1"':'');
+ }
+ for(const [p,n] of branches)art+=line(pts[p],pts[n],gray,3.5);
+ trace(upper,9,0,gray,4);trace(lower,8,1,gray,4);
+ marks.u=green;marks.v=purple;tags.R=['루트',navy];
+ if(!search){
+  caption=['루트 R · 두 정점 u와 v','u → R','v → R','공통 조상 · A, R','LCA(u, v) = A','u → A · 8개 간선　|　v → A · 7개 간선'][i];
+  if(i===1||i>=3)trace(upper,9,i===1?0:1,green);
+  if(i===2||i>=3)trace(lower,8,i===2?0:1,purple);
+  if(i===3||i===4){trace(upper,1,0,gold);marks.R=gold}
+  if(i>=3){marks.A=gold;rings.A=gold;tags.A=[i===3?'공통':'LCA',gold]}
+  if(i===3){rings.R=gold;tags.R=['공통',gold]}
+ }else{
+  let a=9,b=8;
+  caption='시작 깊이 · u = 9, v = 8';
+  if(i>=1){a=b;caption='깊이 맞추기 · u → H, 두 정점의 깊이 8'}
+  for(let step=2;step<=Math.min(i,5);step++){
+   const d=2**(5-step),x=upper[a-d],y=lower[b-d],same=x===y;
+   if(step===i){
+    caption=d+'번째 조상 · '+x+(same?' = ':' ≠ ')+y+(same?'　|　이동하지 않음':'　|　양쪽 모두 이동');
+    if(same){rings[x]=gold;marks[x]=gold;tags[x]=[d+'번째',gold]}
+    else{
+     tags[upper[a]]=['이전',green];tags[lower[b]]=['이전',purple];
+     rings[upper[a]]=green;rings[lower[b]]=purple;
+    }
+   }
+   if(!same){a-=d;b-=d}
+  }
+  if(i===6){a=b=1;caption='B와 I의 공통 부모 A · LCA(u, v) = A'}
+  trace(upper,9,a,green);trace(lower,8,b,purple);
+  if(i===6){marks.A=gold;tags.A=['LCA',gold];rings.A=gold}
+  else{
+   for(const [n,c] of [[upper[a],green],[lower[b],purple]]){
+    marks[n]=c;rings[n]=c;tags[n]=['현재',c];
+   }
+  }
+ }
+ for(const [n,[x,y]] of Object.entries(pts)){
+  if(rings[n])nodes+=circle(x,y,27,'white',rings[n],2.5);
+  nodes+=circle(x,y,21,marks[n]||navy)+text(x,y,n,'white',21);
+  if(tags[n]){
+   const offset=n==='R'?-66:n==='A'?65:upper.includes(n)?57:-57;
+   nodes+=text(x+offset,y,tags[n][0],tags[n][1],18);
+  }
+ }
+ display(i,art+nodes,caption);
+}
+function show(i){draw(i,true)}
+buttons.forEach((b,i)=>{b.onclick=()=>show(i);b.onkeydown=e=>{
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const next=buttons[(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length];next.focus();next.click()}
+}});
+show(0);
+</script></html>
