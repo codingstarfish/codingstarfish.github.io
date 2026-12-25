@@ -9,6 +9,10 @@ on:
       - README.md
       - LICENSE
 
+  # Refresh published Notion posts every 30 minutes (UTC).
+  schedule:
+    - cron: '17,47 * * * *'
+
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
@@ -34,6 +38,20 @@ jobs:
           # submodules: true
           # If using the 'assets' git submodule from Chirpy Starter, uncomment above
           # (See: https://github.com/cotes2020/chirpy-starter/tree/main/assets)
+
+      - name: Sync published Notion posts
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+        run: |
+          if [ -z "$NOTION_TOKEN" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+              echo "::notice::Notion sync not configured; building existing site."
+              exit 0
+            fi
+            echo "::error::Set the NOTION_TOKEN repository secret before running Notion sync."
+            exit 1
+          fi
+          python3 tools/notion_sync.py
 
       - name: Setup Pages
         id: pages
