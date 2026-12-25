@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>간선 교체와 사이클</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8fc;color:#172844;font-family:system-ui,sans-serif;display:grid;min-height:100svh;place-items:center}
+main{width:min(820px,96vw);padding:clamp(8px,3vw,28px);background:white;border:1px solid #e1e6ef;border-radius:20px;box-shadow:0 8px 36px #14294d08}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(3px,1vw,9px)}
+button{cursor:pointer;border:1px solid #dbe1ec;border-radius:10px;background:white;color:inherit;padding:13px 1px;font:650 clamp(11px,2.65vw,16px) system-ui,sans-serif;word-break:keep-all}
+button:hover{border-color:#434cc3}
+button[aria-pressed=true]{background:#434cc3;border-color:#434cc3;color:white}
+svg{display:block;width:100%;max-height:72svh;margin-top:12px}
+text{text-anchor:middle;dominant-baseline:central;font-weight:700}
+button:focus-visible{outline:3px solid #a5acf5;outline-offset:2px}
+
+@media(max-width:610px){nav{grid-template-columns:repeat(12,1fr)}button{grid-column:span 4;padding:10px 1px;font-size:12px}button:nth-child(n+4){grid-column:span 6}}
+output{display:block;text-align:center;font-weight:650;font-size:clamp(12px,2.6vw,16px);margin:8px 0;color:#34476a}
+@media(prefers-reduced-motion:no-preference){.draw{stroke-dasharray:1;animation:trace .42s ease-out}@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}}
+</style>
+<main>
+<nav aria-label="단계 선택"><button>최초 MST</button><button>AF 추가</button><button>사이클</button><button>CD 제거</button><button>EG 제거</button></nav>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 284" role="img" id="graph"></svg>
+<output aria-live="polite"></output>
+</main>
+<script>
+const buttons=[...document.querySelectorAll('button')],svg=document.querySelector('svg'),statusLine=document.querySelector('output');
+const green='#087e70',purple='#5148cf',navy='#1c2c4a',red='#cf4059',gray='#bac7da',gold='#b15b04';
+function text(x,y,s,c=navy,size=17){return `<text x="${x}" y="${y}" fill="${c}" font-size="${size}">${s}</text>`}
+function circle(x,y,r,c,b='none',w=2){return `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${b}" stroke-width="${w}"/>`}
+function line([x,y],[a,b],c,w,attr=''){return `<line x1="${x}" y1="${y}" x2="${a}" y2="${b}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${attr}/>`}
+function display(i,art,caption){
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ svg.innerHTML=art;svg.setAttribute('aria-label',caption);statusLine.textContent=caption;
+}
+
+const pts={A:[42,52],B:[42,232],C:[138,142],D:[240,142],E:[342,142],F:[438,52],G:[438,232]};
+const weights={AC:3,BC:6,CD:8,DE:5,EF:4,EG:2,AF:10};
+const captions=['최초 MST · 가중치 합 28','AF 추가 · 사이클 1개 형성','사이클 · A → C → D → E → F → A','사이클 내부의 CD 제거 · 트리 유지 (가중치 합 30)','사이클 외부의 EG 제거 · G 분리, 사이클 유지'];
+function show(i){
+ let lines='',labels='';
+ for(const [e,w] of Object.entries(weights)){
+  const a=pts[e[0]],b=pts[e[1]],extra=e==='AF',cycle=['AC','CD','DE','EF','AF'].includes(e);
+  const removed=(i===3&&e==='CD')||(i===4&&e==='EG');
+  const c=i===4&&e==='BC'?green:removed?red:extra&&!i?gray:(i===2||i===4)?cycle?purple:gray:extra?purple:green;
+  lines+=line(a,b,c,c===gray||removed?2.5:6,removed||extra&&!i?'stroke-dasharray="6 7"':i===1&&extra?'pathLength="1" class="draw"':'');
+  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
+  labels+=circle(x,y,15,'white',c)+text(x,y,w,c===gray?'#637593':c,16);
+  if(removed)labels+=text(x+20,y-19,'×',red,25);
+ }
+ for(const [n,[x,y]] of Object.entries(pts)){
+  const c=i===4&&n==='G'?red:navy;
+  labels+=circle(x,y,23,c)+text(x,y,n,'white',20);
+ }
+ display(i,lines+labels,captions[i]);
+}
+
+buttons.forEach((b,i)=>{b.onclick=()=>show(i);b.onkeydown=e=>{
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const next=buttons[(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length];next.focus();next.click()}
+}});
+show(0);
+</script></html>
