@@ -52,7 +52,12 @@ def esc(text):
     return html.escape(str(text), quote=True)
 
 def safe_url(url):
-    return url if isinstance(url, str) and urlsplit(url).scheme in ("https", "http", "mailto") else ""
+    if not isinstance(url, str):
+        return ""
+    parsed = urlsplit(url)
+    if parsed.scheme == "http" and parsed.hostname == "solved.ac":
+        return "https:" + url[5:]
+    return url if parsed.scheme in ("https", "http", "mailto") else ""
 
 def plain(items):
     return "".join(t.get("plain_text", t.get("text", {}).get("content", "")) for t in items)
