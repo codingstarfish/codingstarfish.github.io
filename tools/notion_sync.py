@@ -102,10 +102,138 @@ def download(url, max_bytes=20*1024*1024):
     return data, mime
 
 # Keep the iframe sandboxed while adapting to its natural content height.
+POST_RESPONSIVE = """<style>
+@media (max-width: 849px) {
+  #main-wrapper, #main-wrapper > .container,
+  #main-wrapper main,
+  #topbar-wrapper, article, article .content {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #main-wrapper {
+    overflow-x: clip;
+  }
+  #main-wrapper > .container > .row {
+    min-width: 0;
+  }
+  #main-wrapper > .container {
+    width: 100%;
+  }
+  article .content {
+    overflow-wrap: anywhere;
+  }
+  article .content .table-wrapper {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+  }
+  article .content .table-wrapper table {
+    width: 100% !important;
+    max-width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+    margin-inline: 0;
+  }
+  article .content .table-wrapper th,
+  article .content .table-wrapper td {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    min-width: 0;
+    padding: .45rem .4rem !important;
+    font-size: .9rem;
+    vertical-align: middle;
+  }
+  article .content .table-wrapper tr > :first-child:nth-last-child(2) {
+    width: 65%;
+  }
+  /* Retain a local scroll fallback for unusually wide, multi-column tables. */
+  article .content .table-wrapper table:has(tr:first-child > :nth-child(5)) {
+    width: max-content !important;
+    min-width: 100%;
+    max-width: none;
+    table-layout: auto;
+  }
+  article .content .table-wrapper table:has(tr:first-child > :nth-child(5)) :is(th,td) {
+    min-width: 5rem;
+    max-width: 12rem;
+  }
+  article .content img, article .content iframe, article .content figure {
+    max-width: 100%;
+  }
+  article .content pre, article .content .highlight,
+  article .content details, article .content blockquote {
+    min-width: 0;
+    max-width: 100%;
+  }
+  article .content mjx-container[display="true"] {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: .15em;
+    box-sizing: border-box;
+  }
+}
+</style>
+<script>
+(() => {
+  const mobile = matchMedia("(max-width: 849px)");
+  let queued = false;
+  const applied = new WeakMap();
+  function fitMath() {
+    queued = false;
+    for (const box of document.querySelectorAll('article .content mjx-container[display="true"], article .content td mjx-container, article .content th mjx-container')) {
+      const math = box.querySelector(':scope > mjx-math');
+      if (!math) continue;
+      const previous = applied.get(math) || 1;
+      if (!mobile.matches) {
+        if (previous !== 1) { math.style.zoom = ""; applied.delete(math); }
+        continue;
+      }
+      const cell = box.closest("td,th");
+      const host = box.getAttribute("display") === "true" ? box : cell;
+      if (!host) continue;
+      const css = getComputedStyle(host);
+      const available = host.clientWidth - (parseFloat(css.paddingLeft) || 0)
+        - (parseFloat(css.paddingRight) || 0) - 3;
+      const natural = math.getBoundingClientRect().width / previous;
+      if (!(available > 0 && natural > 0)) continue;
+      // Keep very long equations readable with a local scroll fallback.
+      const next = Math.max(.62, Math.min(1, available / natural));
+      if (Math.abs(next - previous) > .01) {
+        math.style.zoom = next === 1 ? "" : String(next);
+        applied.set(math, next);
+      }
+    }
+  }
+  function schedule() {
+    if (!queued) { queued = true; requestAnimationFrame(fitMath); }
+  }
+  function init() {
+    const content = document.querySelector("article .content");
+    if (!content) return;
+    new MutationObserver(schedule).observe(content, {childList: true, subtree: true});
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(schedule).observe(content);
+    content.addEventListener("toggle", schedule, true);
+    addEventListener("resize", schedule);
+    if (document.fonts) document.fonts.ready.then(schedule);
+    schedule();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, {once: true});
+  else init();
+})();
+</script>"""
+
 EMBED_RESIZER = """<style>
 html{overflow:hidden!important}
 body{min-height:0!important;height:auto!important;overflow:visible!important}
-body > main > svg[viewBox]{max-height:none!important;height:auto!important}
+body > main > svg[viewBox]{max-height:none!important;height:auto!important;max-width:100%}
+@media(max-width:560px){
+  body > main{width:100%!important;max-width:100%;min-width:0;padding:12px!important}
+  body > main > nav{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))!important;min-width:0}
+  body > main > nav > button{grid-column:auto!important;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal;padding:9px 4px!important}
+}
 </style>
 <script>
 (() => {
@@ -324,6 +452,7 @@ def main():
         body = render(blocks, page_id)
         if 'class="notion-html-embed"' in body:
             body = PARENT_RESIZER + "\n\n" + body
+        body = POST_RESPONSIVE + "\n\n" + body
         metadata = {
             "title": title, "date": date.isoformat(), "categories": list(categories),
             "tags": tags,
