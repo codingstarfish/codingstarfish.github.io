@@ -451,16 +451,52 @@ def extract_tags(blocks):
         return tags, blocks[:index] + blocks[index + 1:]
     return [], blocks
 
+POST_IDS = Path("tools/notion_post_ids.json")
+
+def load_post_ids():
+    if not POST_IDS.exists():
+        return {}
+    ids = json.loads(POST_IDS.read_text(encoding="utf-8"))
+    if (not isinstance(ids, dict)
+            or any(not re.fullmatch(r"[0-9a-f]{32}", k) or type(v) is not int or v < 1
+                   for k, v in ids.items())
+            or len(set(ids.values())) != len(ids)):
+        raise RuntimeError("Invalid Notion post ID registry")
+    return ids
+
+def create_legacy_redirect(page_id, number):
+    old_dir = Path("posts") / f"notion-{page_id}"
+    target = f"/posts/{number}/"
+    redirect = old_dir / "index.html"
+    if redirect.exists():
+        raise RuntimeError("Legacy redirect conflicts with an existing page")
+    old_dir.mkdir(parents=True, exist_ok=True)
+    redirect.write_text(
+        '<!doctype html><html lang="ko"><head><meta charset="utf-8">'
+        f'<meta http-equiv="refresh" content="0; url={target}">'
+        f'<link rel="canonical" href="https://codingstarfish.github.io{target}">'
+        '<meta name="robots" content="noindex"><title>게시글 이동</title></head>'
+        f'<body><p><a href="{target}">새 게시글 주소로 이동</a></p></body></html>\n',
+        encoding="utf-8",
+    )
+
 def main():
     if not TOKEN:
         raise SystemExit("NOTION_TOKEN is missing")
     OUT.mkdir(exist_ok=True)
-    count = 0
+    entries = []
     for ident, title, categories in published(ROOT):
         page_id = ident.replace("-", "")
         page = api("pages/" + ident)
         date = datetime.fromisoformat(page["created_time"].replace("Z", "+00:00")).astimezone(KST)
-        tags, blocks = extract_tags(children(ident))
+        entries.append((page_id, title, categories, date))
+    ids = load_post_ids()
+    count = 0
+    for page_id, title, categories, date in entries:
+        number = ids.get(page_id)
+        if number is None:
+            WARNINGS.add("New post has no reserved numeric ID; preserving its Notion URL")
+        tags, blocks = extract_tags(children(page_id))
         body = render(blocks, page_id)
         if 'class="notion-html-embed"' in body:
             body = PARENT_RESIZER + "\n\n" + body
@@ -469,7 +505,7 @@ def main():
             "title": title, "date": date.isoformat(), "categories": list(categories),
             "tags": tags,
             "math": True, "render_with_liquid": False,
-            "permalink": f"/posts/notion-{page_id}/",
+            "permalink": f"/posts/{number}/" if number is not None else f"/posts/notion-{page_id}/",
         }
         front = "\n".join(k + ": " + json.dumps(v, ensure_ascii=False) for k, v in metadata.items() if k != "date")
         front += "\ndate: " + date.isoformat()
@@ -477,6 +513,8 @@ def main():
         if dest.exists():
             raise RuntimeError("Generated filename conflicts with an existing post")
         dest.write_text("---\n" + front + "\n---\n\n" + body + "\n", encoding="utf-8")
+        if number is not None:
+            create_legacy_redirect(page_id, number)
         count += 1
     print(f"Generated {count} published Notion post(s).")
     for warning in sorted(WARNINGS):
