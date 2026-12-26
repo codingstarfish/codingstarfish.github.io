@@ -361,8 +361,8 @@ def render(blocks, page_id):
         nested = render(children(b["id"]), page_id) if b.get("has_children") and kind not in ("child_page", "child_database", "table") else ""
         if kind == "paragraph":
             out.append(f"<p>{text}</p>" + nested if text or nested else "")
-        elif kind in ("heading_1", "heading_2", "heading_3"):
-            n = int(kind[-1]) + 1
+        elif re.fullmatch(r"heading_[1-6]", kind):
+            n = min(6, int(kind[-1]) + 1)
             heading_id = "notion-" + b["id"].replace("-", "")
             out.append(f'<h{n} id="{heading_id}">{text}</h{n}>' + nested)
         elif kind == "equation":
