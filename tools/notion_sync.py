@@ -361,14 +361,24 @@ def render(blocks, page_id):
         text = inline(v.get("rich_text", []))
         if kind in ("bulleted_list_item", "numbered_list_item"):
             tag = "ul" if kind == "bulleted_list_item" else "ol"
+            attrs = ""
+            if tag == "ol":
+                # Notion provides the starting index on the first item of a list.
+                start = v.get("list_start_index")
+                if isinstance(start, int) and not isinstance(start, bool) and start != 1:
+                    attrs = f' start="{start}"'
             items = []
             while i < len(blocks) and blocks[i]["type"] == kind:
                 item = blocks[i]
-                content = inline(item[kind].get("rich_text", []))
+                data = item[kind]
+                # An explicit start on a consecutive item marks a new list.
+                if items and tag == "ol" and data.get("list_start_index") is not None:
+                    break
+                content = inline(data.get("rich_text", []))
                 nested = render(children(item["id"]), page_id) if item.get("has_children") else ""
                 items.append(f"<li>{content}{nested}</li>")
                 i += 1
-            out.append(f"<{tag}>" + "\n".join(items) + f"</{tag}>")
+            out.append(f"<{tag}{attrs}>" + "\n".join(items) + f"</{tag}>")
             continue
         nested = render(children(b["id"]), page_id) if b.get("has_children") and kind not in ("child_page", "child_database", "table") else ""
         if kind == "paragraph":
