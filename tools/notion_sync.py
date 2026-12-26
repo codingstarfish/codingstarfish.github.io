@@ -455,13 +455,22 @@ POST_IDS = Path("tools/notion_post_ids.json")
 
 def load_post_ids():
     if not POST_IDS.exists():
-        return {}
+        raise RuntimeError("Notion post ID registry is missing")
     ids = json.loads(POST_IDS.read_text(encoding="utf-8"))
     if (not isinstance(ids, dict)
             or any(not re.fullmatch(r"[0-9a-f]{32}", k) or type(v) is not int or v < 1
                    for k, v in ids.items())
             or len(set(ids.values())) != len(ids)):
         raise RuntimeError("Invalid Notion post ID registry")
+    return ids
+
+def assign_post_ids(entries, ids):
+    # Numbers remain reserved even when a post is unpublished or deleted.
+    next_id = max(ids.values(), default=0) + 1
+    for page_id, _, _, date in sorted(entries, key=lambda x: (x[3], x[0])):
+        if page_id not in ids:
+            ids[page_id] = next_id
+            next_id += 1
     return ids
 
 def create_legacy_redirect(page_id, number):
@@ -491,11 +500,11 @@ def main():
         date = datetime.fromisoformat(page["created_time"].replace("Z", "+00:00")).astimezone(KST)
         entries.append((page_id, title, categories, date))
     ids = load_post_ids()
+    previous_ids = ids.copy()
+    assign_post_ids(entries, ids)
     count = 0
     for page_id, title, categories, date in entries:
-        number = ids.get(page_id)
-        if number is None:
-            WARNINGS.add("New post has no reserved numeric ID; preserving its Notion URL")
+        number = ids[page_id]
         tags, blocks = extract_tags(children(page_id))
         body = render(blocks, page_id)
         if 'class="notion-html-embed"' in body:
@@ -505,7 +514,7 @@ def main():
             "title": title, "date": date.isoformat(), "categories": list(categories),
             "tags": tags,
             "math": True, "render_with_liquid": False,
-            "permalink": f"/posts/{number}/" if number is not None else f"/posts/notion-{page_id}/",
+            "permalink": f"/posts/{number}/",
         }
         front = "\n".join(k + ": " + json.dumps(v, ensure_ascii=False) for k, v in metadata.items() if k != "date")
         front += "\ndate: " + date.isoformat()
@@ -513,9 +522,10 @@ def main():
         if dest.exists():
             raise RuntimeError("Generated filename conflicts with an existing post")
         dest.write_text("---\n" + front + "\n---\n\n" + body + "\n", encoding="utf-8")
-        if number is not None:
-            create_legacy_redirect(page_id, number)
+        create_legacy_redirect(page_id, number)
         count += 1
+    if ids != previous_ids:
+        POST_IDS.write_text(json.dumps(ids, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"Generated {count} published Notion post(s).")
     for warning in sorted(WARNINGS):
         print(f"::warning::Notion block conversion: {warning}")
