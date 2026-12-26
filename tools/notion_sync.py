@@ -103,6 +103,18 @@ def download(url, max_bytes=20*1024*1024):
 
 # Keep the iframe sandboxed while adapting to its natural content height.
 POST_RESPONSIVE = """<style>
+/* Distinguish all Notion heading levels from the body text. */
+article .content :is(h2,h3,h4,h5,h6)[id^="notion-"] {
+  font-weight: 700;
+  line-height: 1.35;
+  margin-top: 1.65em;
+  margin-bottom: .65em;
+}
+article .content h2[id^="notion-"] { font-size: 1.65rem; }
+article .content h3[id^="notion-"] { font-size: 1.45rem; }
+article .content h4[id^="notion-"] { font-size: 1.3rem; }
+article .content h5[id^="notion-"] { font-size: 1.2rem; }
+article .content h6[id^="notion-"] { font-size: 1.1rem; }
 @media (max-width: 849px) {
   #main-wrapper, #main-wrapper > .container,
   #main-wrapper main,
