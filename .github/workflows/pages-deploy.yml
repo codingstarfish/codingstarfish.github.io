@@ -31,12 +31,15 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       artifact_name: ${{ steps.artifact.outputs.name }}
+      registry: ${{ steps.registry.outputs.json }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.ref }}
           fetch-depth: 0
+          persist-credentials: false
           # submodules: true
           # If using the 'assets' git submodule from Chirpy Starter, uncomment above
           # (See: https://github.com/cotes2020/chirpy-starter/tree/main/assets)
@@ -76,6 +79,13 @@ jobs:
             \-\-disable-external \
             \-\-ignore-urls "/^http:\/\/127.0.0.1/,/^http:\/\/0.0.0.0/,/^http:\/\/localhost/"
 
+      - name: Export registry only if new post IDs were assigned
+        id: registry
+        run: |
+          if ! git diff --quiet -- tools/notion_post_ids.json; then
+            python3 -c 'import json; print("json=" + json.dumps(json.load(open("tools/notion_post_ids.json")), separators=(",", ":")))' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Name site artifact for this build attempt
         id: artifact
         run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
@@ -86,12 +96,53 @@ jobs:
           name: ${{ steps.artifact.outputs.name }}
           path: "_site${{ steps.pages.outputs.base_path }}"
 
+  reserve_post_ids:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.registry != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout current main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Validate and save only the post ID registry
+        env:
+          PROPOSED_REGISTRY: ${{ needs.build.outputs.registry }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          p = Path("tools/notion_post_ids.json")
+          current = json.loads(p.read_text(encoding="utf-8"))
+          proposed = json.loads(os.environ["PROPOSED_REGISTRY"])
+          assert isinstance(current, dict) and isinstance(proposed, dict)
+          for data in (current, proposed):
+              assert all(re.fullmatch(r"[0-9a-f]{32}", k) and type(v) is int and v > 0 for k,v in data.items())
+              assert len(set(data.values())) == len(data)
+          assert all(proposed.get(k) == v for k,v in current.items()), "Existing post IDs must not change"
+          added = sorted(proposed[k] for k in proposed.keys() - current.keys())
+          first = max(current.values(), default=0) + 1
+          assert added == list(range(first, first + len(added))), "New IDs must be consecutive"
+          if added:
+              p.write_text(json.dumps(proposed, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          PY
+          git add -- tools/notion_post_ids.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Reserve permanent Notion post numbers"
+            git push origin HEAD:refs/heads/main
+          fi
+
   deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, reserve_post_ids]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.reserve_post_ids.result == 'success' || (needs.build.outputs.registry == '' && needs.reserve_post_ids.result == 'skipped')) }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
