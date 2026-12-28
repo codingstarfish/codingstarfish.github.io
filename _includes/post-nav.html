@@ -1,0 +1,43 @@
+<!-- Keep post navigation within the current Notion category path. -->
+{% assign category_previous = nil %}
+{% assign category_next = nil %}
+{% assign found_current_post = false %}
+{% if page.categories.size > 0 %}
+  {% for post in site.posts %}
+    {% if post.url == page.url %}
+      {% assign found_current_post = true %}
+    {% elsif post.categories == page.categories %}
+      {% if found_current_post %}
+        {% assign category_previous = post %}
+        {% break %}
+      {% else %}
+        {% assign category_next = post %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+<nav class="post-navigation d-flex justify-content-between" aria-label="Post Navigation">
+  {% assign previous = site.data.locales[include.lang].post.button.previous %}
+  {% assign next = site.data.locales[include.lang].post.button.next %}
+
+  {% if category_previous.url %}
+    <a href="{{ category_previous.url | relative_url }}" class="btn btn-outline-primary" aria-label="{{ previous }}">
+      <p>{{ category_previous.title | escape }}</p>
+    </a>
+  {% else %}
+    <div class="btn btn-outline-primary disabled" aria-label="{{ previous }}">
+      <p>-</p>
+    </div>
+  {% endif %}
+
+  {% if category_next.url %}
+    <a href="{{ category_next.url | relative_url }}" class="btn btn-outline-primary" aria-label="{{ next }}">
+      <p>{{ category_next.title | escape }}</p>
+    </a>
+  {% else %}
+    <div class="btn btn-outline-primary disabled" aria-label="{{ next }}">
+      <p>-</p>
+    </div>
+  {% endif %}
+</nav>
